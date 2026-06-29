@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoLapse AI - Planetary Risk Simulator</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        /* Base Theme Variable Configurations */
+        :root {
+            --bg-app: #F5F1E8;
+            --bg-card: #FFFFFF;
+            --border-ui: #E2dacb;
+            --text-main: #3A322C;
+            --text-muted: #6B6259;
+            --slider-track: #E2dacb;
+            --landing-overlay: rgba(245, 241, 232, 0.80);
+        }
+
+        body.dark-theme {
+            --bg-app: #121815;
+            --bg-card: #1A221E;
+            --border-ui: #2D3D35;
+            --text-main: #EAE3D8;
+            --text-muted: #A39B90;
+            --slider-track: #2D3D35;
+            --landing-overlay: rgba(18, 24, 21, 0.85);
+        }
+
+        body {
+            background-color: var(--bg-app);
+            color: var(--text-main);
+            transition: background-color 0.3s ease, color 0.3s ease;
+        }
+
+        .theme-card {
+            background-color: var(--bg-card);
+            border-color: var(--border-ui);
+            transition: background-color 0.3s ease, border-color 0.3s ease;
+        }
+
+        /* Map and input resets matching the theme matrix variables */
+        .leaflet-container { background: var(--bg-app) !important; }
+        .leaflet-bar a { background-color: var(--bg-card) !important; color: var(--text-main) !important; border-color: var(--border-ui) !important; }
+        
+        input[type="range"]::-webkit-slider-runnable-track { background: var(--slider-track); height: 6px; border-radius: 4px; }
+        input[type="range"]::-moz-range-track { background: var(--slider-track); height: 6px; border-radius: 4px; }
+    </style>
+</head>
+<body class="min-h-screen font-sans selection:bg-[#C97B4A] selection:text-white dark-theme">
+
+    <header class="bg-[#2D4A3E] text-[#F5F1E8] sticky top-0 z-[1000] shadow-md transition-colors duration-300">
+        <div class="max-w-7xl mx-auto px-4 pt-4 pb-0">
+            <div class="flex flex-col sm:flex-row justify-between items-center gap-4 border-b border-[#2D4A3E]/30 pb-3">
+                <div class="flex items-center gap-3 cursor-pointer select-none" onclick="switchTab('landing-tab', 'landing-view')">
+                    <div class="h-10 w-10 rounded-xl bg-[#C97B4A] flex items-center justify-center text-xl shadow-md">
+                        🌱
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-extrabold tracking-tight text-white">
+                            EcoLapse AI
+                        </h1>
+                        <p class="text-xs text-[#D4A84B] font-medium tracking-wide">Context-Validated Planetary Risk Simulator</p>
+                    </div>
+                </div>
+                
+                <div class="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+                    <button onclick="toggleTheme()" class="bg-[#1E332A] hover:bg-[#15241E] text-white px-3 py-1.5 rounded-xl border border-[#2D4A3E] transition-all text-xs flex items-center gap-2 cursor-pointer font-medium shadow-inner" title="Toggle Appearance Profile">
+                        <span id="themeToggleIcon">☀️</span> <span id="themeToggleText">Light Mode</span>
+                    </button>
+                    
+                    <div id="sensorMarquee" class="text-[11px] font-mono bg-[#1E332A] border border-[#2D4A3E] rounded-lg px-3 py-1.5 text-slate-200">
+                        ⚡ STATUS: ENGINE_READY // SYSTEM_ONLINE
+                    </div>
+                </div>
+            </div>
+
+            <nav class="flex gap-1 mt-3 overflow-x-auto scrollbar-none" data-html2pdf-ignore="true">
+                <button onclick="switchTab('landing-tab', 'landing-view')" id="landing-tab" class="tab-btn px-4 py-2.5 rounded-t-xl font-bold text-sm transition-all flex items-center gap-2 cursor-pointer bg-transparent text-white/80 hover:bg-[#1E332A]">
+                    🏠 Overview
+                </button>
+                <button onclick="switchTab('simulator-tab', 'simulator-view')" id="simulator-tab" class="tab-btn px-4 py-2.5 rounded-t-xl font-semibold text-sm transition-all flex items-center gap-2 cursor-pointer text-white/80 hover:bg-[#1E332A]">
+                    📊 Ecosystem Simulator
+                </button>
+                <button onclick="switchTab('advisor-tab', 'advisor-view')" id="advisor-tab" class="tab-btn px-4 py-2.5 rounded-t-xl font-semibold text-sm transition-all flex items-center gap-2 cursor-pointer text-white/80 hover:bg-[#1E332A]">
+                    💡 Strategic Advisor
+                </button>
+                <button class="px-4 py-2.5 rounded-t-xl text-xs font-medium text-white/30 cursor-not-allowed flex items-center gap-1.5 whitespace-nowrap" disabled>
+                    ➕ Future Modules
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <main id="dashboardPrintArea" class="max-w-7xl mx-auto p-4 md:p-6">
+        
+        <div id="landing-view" class="tab-content rounded-3xl p-6 md:p-12 space-y-12 animate-fade-in border var(--border-ui) shadow-sm transition-all duration-300" 
+             style="background-image: linear-gradient(var(--landing-overlay), var(--landing-overlay)), url('https://i1.pickpik.com/photos/742/913/312/forest-trees-nature-abendstimmung-b7a73254bf861201b558c0d9955aacdb.jpg'); background-size: cover; background-position: center;">
+            
+            <div class="text-center max-w-3xl mx-auto space-y-4 pt-4">
+                <span class="px-3 py-1 bg-[#C97B4A]/20 text-[#C97B4A] dark:text-[#EAE3D8] rounded-full text-xs font-mono font-bold border border-[#C97B4A]/30 uppercase tracking-widest bg-clip-padding backdrop-blur-xs">
+                    Next-Gen Climate Modeling Systems
+                </span>
+                <h2 class="text-3xl md:text-5xl font-black tracking-tight text-balance text-[#2D4A3E] dark:text-white">
+                    Simulate Environmental Impacts With Precision.
+                </h2>
+                <p class="text-sm md:text-base opacity-95 max-w-2xl mx-auto leading-relaxed font-medium">
+                    Welcome to the global context-aware verification terminal. Evaluate geographic indicator thresholds, run structured biophysical macro projections, and generate policy models instantly.
+                </p>
+                <div class="pt-4 flex flex-wrap justify-center gap-4">
+                    <button onclick="switchTab('simulator-tab', 'simulator-view')" class="bg-[#2D4A3E] hover:opacity-90 text-white font-bold py-3 px-6 rounded-xl shadow-md transition-transform active:scale-[0.98] cursor-pointer text-sm">
+                        Launch Ecosystem Simulator
+                    </button>
+                    <button onclick="switchTab('advisor-tab', 'advisor-view')" class="bg-white/80 dark:bg-black/30 backdrop-blur-xs hover:bg-[#C97B4A]/10 text-[#C97B4A] dark:text-[#D4A84B] font-bold py-3 px-6 rounded-xl border border-[#C97B4A]/40 transition-all text-sm cursor-pointer">
+                        Explore Strategy Blueprints
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-6">
+                <div class="theme-card p-6 rounded-2xl border shadow-md space-y-3 bg-white/90 dark:bg-[#1A221E]/90 backdrop-blur-xs">
+                    <div class="text-2xl">📡</div>
+                    <h3 class="text-base font-bold text-[#2D4A3E] dark:text-[#D4A84B]">Geographic Validation Matrix</h3>
+                    <p class="text-xs opacity-90 leading-relaxed font-medium">Runs background validation using advanced cognitive layers to ensure simulated anomalies physically align with the location profile baseline indicators.</p>
+                </div>
+                <div class="theme-card p-6 rounded-2xl border shadow-md space-y-3 bg-white/90 dark:bg-[#1A221E]/90 backdrop-blur-xs">
+                    <div class="text-2xl">🔬</div>
+                    <h3 class="text-base font-bold text-[#2D4A3E] dark:text-[#D4A84B]">Multi-Variable Delta Slider</h3>
+                    <p class="text-xs opacity-90 leading-relaxed font-medium">Adjust independent environmental inputs like emission trends, deforestation rates, or regional water stress levels from negative to positive bounds.</p>
+                </div>
+                <div class="theme-card p-6 rounded-2xl border shadow-md space-y-3 bg-white/90 dark:bg-[#1A221E]/90 backdrop-blur-xs">
+                    <div class="text-2xl">📈</div>
+                    <h3 class="text-base font-bold text-[#2D4A3E] dark:text-[#D4A84B]">Polished Telemetry Dashboard</h3>
+                    <p class="text-xs opacity-90 leading-relaxed font-medium">Visualize linear risk patterns over long-range milestones through Chart.js timelines and download comprehensive PDF summary cards with a click.</p>
+                </div>
+            </div>
+        </div>
+
+        <div id="simulator-view" class="tab-content hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <div class="space-y-6 lg:col-span-1" data-html2pdf-ignore="true">
+                <div class="theme-card rounded-2xl p-5 shadow-sm border">
+                    <h2 class="text-sm font-bold text-[#2D4A3E] dark:text-[#D4A84B] mb-4 flex items-center gap-2 tracking-wide uppercase">
+                        <span class="p-1 bg-[#2D4A3E]/10 rounded-lg text-xs">📡</span> Configuration Matrix
+                    </h2>
+                    
+                    <form id="timelapseForm" class="space-y-4">
+                        <div>
+                            <label class="block text-[11px] font-bold uppercase tracking-wider mb-1.5">Target Geographic Region</label>
+                            <input type="text" id="locationInput" value="Sahara Desert" placeholder="Search a city, country, or biome..." class="w-full bg-[#F5F1E8]/40 dark:bg-[#121815]/60 border var(--border-ui) rounded-xl p-3 text-sm focus:outline-none focus:border-[#2D4A3E] font-medium" required />
+                            
+                            <div class="mt-2 flex flex-wrap gap-1.5">
+                                <button type="button" onclick="setHotspot('Greenland')" class="text-[10px] bg-[#2D4A3E]/10 hover:bg-[#2D4A3E]/20 px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer">Glacier Zone</button>
+                                <button type="button" onclick="setHotspot('Sahara Desert')" class="text-[10px] bg-[#2D4A3E]/10 hover:bg-[#2D4A3E]/20 px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer">Arid Zone</button>
+                                <button type="button" onclick="setHotspot('Amazon Basin')" class="text-[10px] bg-[#2D4A3E]/10 hover:bg-[#2D4A3E]/20 px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer">Forest Zone</button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-bold uppercase tracking-wider mb-1.5">Environmental Indicator</label>
+                            <select id="featureSelect" name="feature" class="w-full bg-[#F5F1E8]/40 dark:bg-[#121815]/60 border var(--border-ui) rounded-xl p-3 text-sm focus:outline-none focus:border-[#2D4A3E] font-medium cursor-pointer">
+                                <option value="glaciers">Glaciers & Ice Cover Sheets</option>
+                                <option value="forests">Forest Canopy & Native Vegetation</option>
+                                <option value="ocean_levels">Ocean Basins & Coastal Flow Lines</option>
+                                <option value="wildfires">Wildfire Threat & Fuel Burn Vectors</option>
+                                <option value="desertification">Desertification & Arid Soil Expansion</option>
+                            </select>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] font-bold uppercase tracking-wider mb-1.5">Simulation Year</label>
+                                <select id="dateSelect" name="date" class="w-full bg-[#F5F1E8]/40 dark:bg-[#121815]/60 border var(--border-ui) rounded-xl p-2.5 text-sm focus:outline-none focus:border-[#2D4A3E] font-medium cursor-pointer">
+                                    <option value="2026">2026</option>
+                                    <option value="2040">2040</option>
+                                    <option value="2070">2070</option>
+                                    <option value="2100">2100</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold uppercase tracking-wider mb-1.5">Policy Pathway</label>
+                                <select id="pathwaySelect" name="pathway" class="w-full bg-[#F5F1E8]/40 dark:bg-[#121815]/60 border var(--border-ui) rounded-xl p-2.5 text-sm focus:outline-none focus:border-[#2D4A3E] font-medium cursor-pointer">
+                                    <option value="business_as_usual">B.A.U. Model</option>
+                                    <option value="aggressive_mitigation">Paris Accord</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="border-t border-[#E2dacb] dark:border-[#2D3D35] pt-4 mt-2 space-y-3">
+                            <div>
+                                <label class="block text-[11px] font-bold text-[#C97B4A] uppercase tracking-wider mb-1.5">🔬 "What If" Variable Modifier</label>
+                                <select id="whatIfFactorSelect" class="w-full bg-[#F5F1E8]/40 dark:bg-[#121815]/60 border var(--border-ui) rounded-xl p-2.5 text-xs focus:outline-none focus:border-[#C97B4A] font-semibold cursor-pointer">
+                                    <option value="carbon_emissions">Global Carbon Emissions</option>
+                                    <option value="deforestation_rate">Deforestation Rate</option>
+                                    <option value="temperature_increase">Temperature Anomalies</option>
+                                    <option value="water_usage">Industrial/Agricultural Water Usage</option>
+                                    <option value="glacial_melting">Glacial Calving Activity</option>
+                                </select>
+                            </div>
+                            
+                            <div>
+                                <div class="flex justify-between items-center mb-1">
+                                    <span class="text-[10px] opacity-70 font-bold tracking-wide">Adjustment Delta</span>
+                                    <span id="whatIfValLabel" class="text-[10px] font-mono font-bold text-[#C97B4A] bg-[#C97B4A]/10 border border-[#C97B4A]/20 px-2 py-0.5 rounded-md">0% Baseline</span>
+                                </div>
+                                <input type="range" id="whatIfSlider" min="-100" max="100" value="0" step="5" class="w-full accent-[#C97B4A] rounded-lg cursor-pointer" oninput="updateSliderDisplay(this.value)" />
+                                <div class="flex justify-between text-[9px] font-mono opacity-50 px-0.5 mt-0.5">
+                                    <span>-100% (Reduction)</span>
+                                    <span>+100% (Increase)</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="submit" id="btnRun" class="w-full bg-[#2D4A3E] hover:opacity-90 text-white font-bold py-3 px-4 rounded-xl text-sm transition-all shadow-md active:scale-[0.98] cursor-pointer">
+                            Verify Logic & Execute Simulation →
+                        </button>
+                    </form>
+                </div>
+
+                <div class="theme-card rounded-2xl p-4 shadow-sm border">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-xs font-bold opacity-60 uppercase tracking-widest flex items-center gap-2">
+                            <span class="p-1 bg-[#D4A84B]/10 rounded-lg text-[#D4A84B]">📡</span> Real-Time Baseline Sync
+                        </h2>
+                        <button id="btnFetchLive" type="button" class="bg-[#2D4A3E]/10 hover:bg-[#2D4A3E]/20 text-[#2D4A3E] dark:text-[#EAE3D8] py-1.5 px-3 rounded-lg text-[11px] font-bold border var(--border-ui) transition-all cursor-pointer">
+                            Sync Live Grid
+                        </button>
+                    </div>
+                    <div id="liveDataDisplay" class="hidden p-3 bg-[#F5F1E8]/30 dark:bg-[#121815]/40 border var(--border-ui) rounded-xl text-xs font-mono space-y-1.5 shadow-inner">
+                        <div class="flex justify-between"><span class="opacity-60">Latitude Vector:</span> <span id="liveLat" class="font-bold">0.00</span></div>
+                        <div class="flex justify-between"><span class="opacity-60">Longitude Vector:</span> <span id="liveLon" class="font-bold">0.00</span></div>
+                        <div class="flex justify-between"><span class="opacity-60">Ambient Temp Target:</span> <span class="text-[#C97B4A] font-bold"><span id="liveTemp">--</span>°C</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-2 space-y-6">
+                
+                <div class="theme-card rounded-2xl p-4 shadow-sm border relative overflow-hidden">
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="text-xs font-bold uppercase tracking-widest opacity-50 flex items-center gap-2">
+                            <span class="h-2 w-2 rounded-full bg-[#C97B4A]"></span>
+                            Planetary Visual Telemetry Grid Array
+                        </h3>
+                        <div id="animationBadge" class="hidden px-2.5 py-0.5 bg-[#C97B4A]/10 border border-[#C97B4A]/30 text-[#C97B4A] rounded text-[9px] font-mono font-bold animate-pulse uppercase tracking-wider">
+                            Evaluating Ecosystem Logic...
+                        </div>
+                    </div>
+
+                    <div class="w-full aspect-[16/9] rounded-xl border var(--border-ui) overflow-hidden shadow-inner relative z-10">
+                        <div id="map" class="w-full h-full"></div>
+                        
+                        <div id="mismatchBanner" class="hidden absolute top-4 left-4 right-4 bg-[#C97B4A] text-white p-3.5 rounded-xl text-xs font-bold z-[1001] shadow-xl flex items-center gap-2">
+                            <span>⚠️</span> <span id="mismatchText">Biophysical parameter mismatch detected for this region. Re-aligning layout parameters...</span>
+                        </div>
+                        
+                        <div class="absolute bottom-4 left-4 bg-white/95 dark:bg-[#1A221E]/95 backdrop-blur border var(--border-ui) p-3.5 rounded-xl text-[10px] font-mono space-y-1 shadow-xl min-w-[220px] z-[1000]">
+                            <div class="opacity-40 border-b var(--border-ui) pb-1 mb-1 font-bold tracking-wider">HUD RUN SYSTEM</div>
+                            <div><span class="opacity-60">Target Core:</span> <span id="lblLocation" class="font-bold">Sahara Desert</span></div>
+                            <div><span class="opacity-60">Target Feature:</span> <span id="lblFeature" class="text-[#2D4A3E] dark:text-[#D4A84B] font-bold">GLACIERS</span></div>
+                            <div><span class="opacity-60">Timeline Bound:</span> <span id="lblDate" class="text-[#C97B4A] font-bold">2026</span></div>
+                            <div><span class="opacity-60">Scenario Path:</span> <span id="lblPathway" class="text-[#D4A84B] font-bold">BAU_SYSTEM</span></div>
+                            <div><span class="opacity-60">Variable Delta:</span> <span id="lblWhatIf" class="text-[#C97B4A] font-bold">0% BASELINE</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div class="theme-card border rounded-xl p-3.5 text-center shadow-sm">
+                        <div class="text-[10px] font-bold tracking-widest opacity-50 uppercase mb-1">Local Threat Shift</div>
+                        <div id="metricImpact" class="text-lg font-extrabold text-[#C97B4A] font-mono">0.0%</div>
+                    </div>
+                    <div class="theme-card border rounded-xl p-3.5 text-center shadow-sm">
+                        <div class="text-[10px] font-bold tracking-widest opacity-50 uppercase mb-1">Planetary Variance</div>
+                        <div id="metricSea" class="text-lg font-extrabold text-[#2D4A3E] dark:text-emerald-400 font-mono">0.00m</div>
+                    </div>
+                    <div class="theme-card border rounded-xl p-3.5 text-center shadow-sm">
+                        <div class="text-[10px] font-bold tracking-widest opacity-50 uppercase mb-1">Carbon Threshold</div>
+                        <div id="metricCarbon" class="text-lg font-extrabold text-[#D4A84B] font-mono">420 ppm</div>
+                    </div>
+                    <div class="theme-card border rounded-xl p-3.5 text-center shadow-sm">
+                        <div class="text-[10px] font-bold tracking-widest opacity-50 uppercase mb-1">Ecosystem Index</div>
+                        <div id="metricEco" class="text-lg font-extrabold font-mono">1.00</div>
+                    </div>
+                </div>
+
+                <div class="theme-card border rounded-2xl p-5 shadow-sm relative">
+                    <div class="border-b var(--border-ui) pb-3 mb-4 flex justify-between items-center">
+                        <h3 class="text-xs font-bold uppercase tracking-widest text-[#2D4A3E] dark:text-[#D4A84B] flex items-center gap-2">
+                            <span class="h-2 w-2 rounded-full bg-[#2D4A3E] dark:bg-[#D4A84B]"></span>
+                            AI Prediction Synthesizer
+                        </h3>
+                        <button id="btnDownloadPDF" class="px-3 py-1.5 bg-[#C97B4A] hover:opacity-90 text-white font-bold rounded-lg text-xs transition-all shadow-sm cursor-pointer" data-html2pdf-ignore="true">
+                            📥 Export PDF Summary Card
+                        </button>
+                    </div>
+                    <div id="outputContent" class="text-sm leading-relaxed min-h-[100px] whitespace-pre-wrap opacity-90">
+                        Configure simulation parameters in the left configuration stack. The platform will automatically project long-term physical trends, parse geographical anomalies, and generate verified environmental outcomes here.
+                    </div>
+
+                    <!-- Personalized Regional Impact Extension Layer -->
+                    <div id="personalizedReportSection" class="mt-5 pt-5 border-t border-[#E2dacb] dark:border-[#2D3D35] hidden">
+                        <h4 class="text-xs font-bold uppercase tracking-widest text-[#C97B4A] mb-2 flex items-center gap-1.5">
+                            📍 Personalized Regional Impact Report
+                        </h4>
+                        <p class="text-[11px] opacity-75 mb-3 leading-relaxed">
+                            Contextualize this macro climate trajectory for your immediate surroundings. Provide your city or zip code to view a personalized evaluation.
+                        </p>
+                        <div class="flex flex-col sm:flex-row gap-2 max-w-md">
+                            <input type="text" id="userRegionInput" placeholder="Enter city or zip code (e.g. Houston, 77539)..." class="flex-1 bg-[#F5F1E8]/40 dark:bg-[#121815]/60 border var(--border-ui) rounded-xl p-2.5 text-xs focus:outline-none focus:border-[#C97B4A] font-medium" />
+                            <button id="btnGeneratePersonalReport" type="button" class="bg-[#C97B4A] hover:opacity-90 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition-all shadow-sm cursor-pointer whitespace-nowrap">
+                                Generate Impact Report
+                            </button>
+                        </div>
+                        <div id="personalReportOutput" class="mt-3 p-3 bg-[#F5F1E8]/30 dark:bg-[#121815]/40 border var(--border-ui) rounded-xl text-xs leading-relaxed text-balance hidden"></div>
+                    </div>
+                </div>
+
+                <div class="theme-card border rounded-2xl p-5 shadow-sm">
+                    <h3 class="text-xs font-bold uppercase tracking-widest opacity-40 mb-3">
+                        Planetary Sustainability Timeline Forecast (Chart.js Engine)
+                    </h3>
+                    <div class="w-full h-[200px]">
+                        <canvas id="trendChart"></canvas>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <div id="advisor-view" class="tab-content hidden max-w-3xl mx-auto animate-fade-in">
+            <div class="theme-card rounded-2xl p-6 shadow-sm border space-y-6">
+                <div class="border-b var(--border-ui) pb-3">
+                    <h2 class="text-lg font-extrabold text-[#2D4A3E] dark:text-[#D4A84B] flex items-center gap-2">
+                        💡 Strategic Advisor Blueprint Terminal
+                    </h2>
+                    <p class="text-xs opacity-60 mt-1">Isolate crises vectors to request actionable planetary mitigation goals and developmental adaptations.</p>
+                </div>
+                
+                <form id="advisorForm" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider mb-2">Threat Mitigation Target Sector</label>
+                        <select id="crisisSelect" name="crisis" class="w-full bg-[#F5F1E8]/40 dark:bg-[#121815]/60 border var(--border-ui) rounded-xl p-3 text-sm focus:outline-none focus:border-[#2D4A3E] font-bold cursor-pointer">
+                            <option value="deforestation">Deforestation & Structural Habitat Breakdown</option>
+                            <option value="ice_melt">Cryosphere Glacial Recession Metrics</option>
+                            <option value="desertification">Aridity Expansion & Topsoil Degradation Risks</option>
+                            <option value="extreme_weather">Grid Hardening & Extreme Storm Patterns</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" id="btnAdvise" class="w-full bg-[#2D4A3E] hover:opacity-90 text-white font-semibold py-3 px-4 rounded-xl text-sm transition-all shadow-md active:scale-[0.98] cursor-pointer">
+                        Query Recovery Blueprint Matrix
+                    </button>
+                </form>
+
+                <div class="bg-[#F5F1E8]/30 dark:bg-[#121815]/30 border var(--border-ui) rounded-xl p-5 min-h-[150px]">
+                    <h4 class="text-xs font-bold opacity-40 uppercase tracking-widest mb-2">Generated Structural Directives</h4>
+                    <div id="advisorOutput" class="text-sm leading-relaxed whitespace-pre-wrap opacity-90">
+                        Select a threat sector above and query the system. Actionable structural strategies and carbon milestone targets will materialize here.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        let map;
+        let mapTileLayer = null;
+        let activeOverlay = null;
+        let chartInstance = null;
+
+        // Custom Top-Level Navigation Tab Selector
+        if (!window.switchTab) {
+            window.switchTab = function(activeTabId, activeViewId) {
+                document.querySelectorAll('.tab-content').forEach(view => view.classList.add('hidden'));
+                document.querySelectorAll('.tab-btn').forEach(btn => {
+                    btn.classList.remove('bg-[#F5F1E8]', 'text-[#2D4A3E]', 'shadow-sm', 'font-bold');
+                    btn.classList.add('text-white/80', 'font-semibold');
+                });
+
+                const activeTab = document.getElementById(activeTabId);
+                if (activeTab) {
+                    activeTab.classList.add('bg-[#F5F1E8]', 'text-[#2D4A3E]', 'shadow-sm', 'font-bold');
+                    activeTab.classList.remove('text-white/80', 'font-semibold');
+                }
+                
+                document.getElementById(activeViewId).classList.remove('hidden');
+
+                // Re-invalidate leaflet container size variables upon canvas switches
+                if (activeViewId === 'simulator-view' && map) {
+                    setTimeout(() => map.invalidateSize(), 50);
+                }
+            }
+        }
+
+        // Appearance Theme Switching Profile Engine
+        function toggleTheme() {
+            const body = document.body;
+            body.classList.toggle('dark-theme');
+            const isDark = body.classList.contains('dark-theme');
+            
+            // Adjust UI Text Indicators
+            document.getElementById('themeToggleIcon').innerText = isDark ? '🌙' : '☀️';
+            document.getElementById('themeToggleText').innerText = isDark ? 'Dark Mode' : 'Light Mode';
+            
+            // Sync Leaflet base tiles to follow the skin switch smoothly
+            if (map) {
+                if (mapTileLayer) map.removeLayer(mapTileLayer);
+                const tileUrl = isDark 
+                    ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+                    : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+                
+                mapTileLayer = L.tileLayer(tileUrl, {
+                    attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+                }).addTo(map);
+            }
+
+            // Sync structural colors inside chart arrays
+            const feature = document.getElementById('featureSelect').value;
+            const year = document.getElementById('dateSelect').value;
+            const pathway = document.getElementById('pathwaySelect').value;
+            const sliderVal = parseFloat(document.getElementById('whatIfSlider').value);
+            updateFutureChart(feature, year, pathway, sliderVal);
+        }
+
+        function initGlobalMap() {
+            map = L.map('map', {
+                center: [20.0, 0.0],
+                zoom: 2,
+                minZoom: 1.5,
+                maxZoom: 12,
+                zoomControl: true
+            });
+
+            // Read theme baseline configuration layer to pick starting overlay map tiles
+            const isDark = document.body.classList.contains('dark-theme');
+            const initialTileUrl = isDark 
+                ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+                : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+
+            mapTileLayer = L.tileLayer(initialTileUrl, {
+                attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+            }).addTo(map);
+        }
+
+        function updateSensorStatus(msg) {
+            document.getElementById('sensorMarquee').innerText = `⚡ STATUS: ${msg}`;
+        }
+
+        function setHotspot(name) {
+            document.getElementById('locationInput').value = name;
+        }
+
+        function updateSliderDisplay(val) {
+            const label = document.getElementById('whatIfValLabel');
+            const numericVal = parseFloat(val);
+            if (numericVal === 0) {
+                label.innerText = '0% Baseline';
+            } else if (numericVal > 0) {
+                label.innerText = `+${numericVal}% Increase`;
+            } else {
+                label.innerText = `${numericVal}% Reduction`;
+            }
+        }
+
+        function renderMapEcosystemOverlay(lat, lon, activeFeature, finalImpact) {
+            if (activeOverlay) map.removeLayer(activeOverlay);
+
+            // High-contrast clean color metrics mapped matching custom earth brand configurations
+            let colorMatrix = {
+                glaciers: '#D4A84B',      // Muted Gold
+                forests: '#2D4A3E',       // Forest Green
+                ocean_levels: '#4A7BB0',  // Muted Indigo Blue
+                wildfires: '#C97B4A',     // Terracotta Accent
+                desertification: '#B5945B'// Muted Sand Clay
+            };
+
+            let radiusScale = {
+                glaciers: Math.max(50000, 450000 - (finalImpact * 350000)),
+                forests: Math.max(80000, 500000 - (finalImpact * 400000)),
+                ocean_levels: 100000 + (finalImpact * 400000),
+                wildfires: 150000 + (finalImpact * 350000),
+                desertification: 120000 + (finalImpact * 420000)
+            };
+
+            let targetedColor = colorMatrix[activeFeature] || '#C97B4A';
+            let calculatedRadius = radiusScale[activeFeature] || 250000;
+
+            activeOverlay = L.circle([lat, lon], {
+                color: targetedColor,
+                fillColor: targetedColor,
+                fillOpacity: activeFeature === 'ocean_levels' || activeFeature === 'wildfires' ? 0.35 + (finalImpact * 0.35) : Math.max(0.1, 0.75 - (finalImpact * 0.55)),
+                radius: calculatedRadius,
+                weight: 2
+            }).addTo(map);
+        }
+
+        function runDynamicHUDCalculators(activeFeature, ratio, pathway, whatIfValue = 0) {
+            let pathMod = (pathway === 'aggressive_mitigation') ? 0.35 : 1.15;
+            let whatIfMod = 1 + (whatIfValue / 100);
+            pathMod *= whatIfMod;
+            if (pathMod < 0) pathMod = 0;
+            
+            let threatShift = (ratio * 100 * pathMod).toFixed(1);
+            let varianceVal = (ratio * 2.1 * pathMod).toFixed(2);
+            let carbonPpm = Math.round(420 + (ratio * 290 * pathMod));
+            let ecosystemIdx = Math.max(0.05, 1.0 - (ratio * 0.75 * pathMod)).toFixed(2);
+
+            document.getElementById('metricImpact').innerText = `${threatShift}%`;
+            document.getElementById('metricSea').innerText = `${varianceVal}m`;
+            document.getElementById('metricCarbon').innerText = `${carbonPpm} ppm`;
+            document.getElementById('metricEco').innerText = ecosystemIdx;
+        }
+
+        // Main Simulation Verification & Forecasting Request Pipeline
+        document.getElementById('timelapseForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const inputLocation = document.getElementById('locationInput').value;
+            const requestedFeature = document.getElementById('featureSelect').value;
+            const year = document.getElementById('dateSelect').value;
+            const pathway = document.getElementById('pathwaySelect').value;
+            
+            const whatIfFactor = document.getElementById('whatIfFactorSelect').value;
+            const whatIfSliderVal = parseFloat(document.getElementById('whatIfSlider').value);
+            
+            let deltaText = whatIfSliderVal === 0 ? "0% Baseline" : (whatIfSliderVal > 0 ? `+${whatIfSliderVal}% Increase` : `${whatIfSliderVal}% Reduction`);
+
+            const banner = document.getElementById('mismatchBanner');
+            banner.classList.add('hidden');
+
+            // Reset and secure personalized structural layer layout frames
+            document.getElementById('personalizedReportSection').classList.add('hidden');
+            document.getElementById('personalReportOutput').classList.add('hidden');
+            document.getElementById('personalReportOutput').innerText = '';
+            document.getElementById('userRegionInput').value = '';
+
+            document.getElementById('lblLocation').innerText = inputLocation;
+            document.getElementById('lblFeature').innerText = requestedFeature.toUpperCase();
+            document.getElementById('lblDate').innerText = year;
+            document.getElementById('lblPathway').innerText = pathway.toUpperCase().replace('_', ' ');
+            document.getElementById('lblWhatIf').innerText = `${whatIfFactor.toUpperCase().replace('_', ' ')} (${deltaText})`;
+
+            document.getElementById('outputContent').innerText = `Running geographical parsing checks for "${inputLocation}"...`;
+            updateSensorStatus("VALIDATING_ECOSYSTEM_CONTEXT");
+            document.getElementById('animationBadge').classList.remove('hidden');
+
+            try {
+                const geoRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(inputLocation)}&limit=1`);
+                const geoData = await geoRes.json();
+
+                if (geoData.length === 0) {
+                    document.getElementById('outputContent').innerText = `Geocoding Fault: Location "${inputLocation}" could not be resolved inside spatial indices.`;
+                    document.getElementById('animationBadge').classList.add('hidden');
+                    updateSensorStatus("GEOLOCATE_FAILED");
+                    return;
+                }
+
+                const lat = parseFloat(geoData[0].lat);
+                const lon = parseFloat(geoData[0].lon);
+
+                map.flyTo([lat, lon], 5, { animate: true, duration: 1.8 });
+                
+                setTimeout(async () => {
+                    try {
+                        const response = await fetch('/api/timelapse', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ 
+                                location: inputLocation, 
+                                feature: requestedFeature, 
+                                year: year, 
+                                pathway: pathway,
+                                what_if_factor: whatIfFactor,
+                                what_if_delta: whatIfSliderVal
+                            })
+                        });
+                        const resData = await response.json();
+
+                        let timelineRatio = (year - 2026) / (2100 - 2026);
+                        if (timelineRatio > 1) timelineRatio = 1;
+                        let pathModifier = (pathway === 'aggressive_mitigation') ? 0.25 : 1.0;
+                        let whatIfModifier = 1 + (whatIfSliderVal / 100);
+                        let netImpact = timelineRatio * pathModifier * whatIfModifier;
+                        if (netImpact < 0) netImpact = 0;
+
+                        let resolvedFeature = resData.resolved_feature;
+                        
+                        if (resData.context_mismatch) {
+                            document.getElementById('mismatchText').innerText = resData.mismatch_message;
+                            banner.classList.remove('hidden');
+                            document.getElementById('lblFeature').innerText = `${resolvedFeature.toUpperCase()} (ADAPTED)`;
+                            updateSensorStatus("ECO_LAYER_ADAPTED");
+                        } else {
+                            updateSensorStatus("ECO_LAYER_VERIFIED");
+                        }
+
+                        renderMapEcosystemOverlay(lat, lon, resolvedFeature, netImpact);
+                        runDynamicHUDCalculators(resolvedFeature, timelineRatio, pathway, whatIfSliderVal);
+                        
+                        document.getElementById('outputContent').innerText = resData.output;
+                        updateFutureChart(resolvedFeature, year, pathway, whatIfSliderVal);
+
+                        // Surface the personalized regional selection layout block
+                        document.getElementById('personalizedReportSection').classList.remove('hidden');
+
+                    } catch (err) {
+                        document.getElementById('outputContent').innerText = "System Exception: Communication drop during backend validation parsing.";
+                        updateSensorStatus("BACKEND_COMM_CRASH");
+                    }
+                    document.getElementById('animationBadge').classList.add('hidden');
+                }, 1800);
+
+            } catch (err) {
+                document.getElementById('outputContent').innerText = "Network Fault: Could not clear geographical validation routines.";
+                document.getElementById('animationBadge').classList.add('hidden');
+                updateSensorStatus("NETWORK_ERROR");
+            }
+        });
+
+        // Personalized Regional Impact Event Handler Hook
+        document.getElementById('btnGeneratePersonalReport').addEventListener('click', async () => {
+            const regionVal = document.getElementById('userRegionInput').value.trim();
+            const outputDiv = document.getElementById('personalReportOutput');
+            
+            if (!regionVal) {
+                outputDiv.innerText = "Please enter a valid city or zip code.";
+                outputDiv.classList.remove('hidden');
+                return;
+            }
+
+            outputDiv.innerText = "Synthesizing localized climate indicators for your community...";
+            outputDiv.classList.remove('hidden');
+            updateSensorStatus("GENERATING_LOCAL_REPORT");
+
+            const currentLoc = document.getElementById('lblLocation').innerText;
+            const currentFeat = document.getElementById('featureSelect').value;
+            const currentYear = document.getElementById('dateSelect').value;
+            const currentPath = document.getElementById('pathwaySelect').value;
+
+            try {
+                const response = await fetch('/api/personalized_report', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        region: regionVal,
+                        location: currentLoc,
+                        feature: currentFeat,
+                        year: currentYear,
+                        pathway: currentPath
+                    })
+                });
+                const data = await response.json();
+                outputDiv.innerText = data.output;
+                updateSensorStatus("LOCAL_REPORT_READY");
+            } catch (err) {
+                outputDiv.innerText = "An error occurred while generating your localized report.";
+                updateSensorStatus("LOCAL_REPORT_FAILED");
+            }
+        });
+
+        // Strategic Policy Form Handler Controller Block
+        document.getElementById('advisorForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const crisis = document.getElementById('crisisSelect').value;
+            updateSensorStatus("ADVISOR_DATA_FETCH");
+            document.getElementById('advisorOutput').innerText = "Fetching mitigation strategy matrices from regional blueprints...";
+
+            try {
+                const response = await fetch('/api/advisor', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ crisis: crisis })
+                });
+                const data = await response.json();
+                document.getElementById('advisorOutput').innerText = data.output;
+                updateSensorStatus("STREAM_SUCCESS");
+            } catch (err) {
+                document.getElementById('advisorOutput').innerText = "Advisory Link Loss: Could not process adaptive profiles.";
+                updateSensorStatus("BACKEND_COMM_CRASH");
+            }
+        });
+
+        // Open-Meteo Syncer Link Hub Hook
+        document.getElementById('btnFetchLive').addEventListener('click', async () => {
+            const display = document.getElementById('liveDataDisplay');
+            display.classList.remove('hidden');
+            
+            const center = map.getCenter();
+            const lat = center.lat.toFixed(4);
+            const lon = center.lng.toFixed(4);
+
+            document.getElementById('liveLat').innerText = lat;
+            document.getElementById('liveLon').innerText = lon;
+            document.getElementById('liveTemp').innerText = "Syncing...";
+            updateSensorStatus("WEATHER_LAYER_SYNC");
+
+            try {
+                const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`);
+                const out = await res.json();
+                if(out.current_weather) {
+                    document.getElementById('liveTemp').innerText = out.current_weather.temperature;
+                    updateSensorStatus("WEATHER_READY");
+                } else {
+                    document.getElementById('liveTemp').innerText = "Err";
+                }
+            } catch (e) {
+                document.getElementById('liveTemp').innerText = "Off";
+            }
+        });
+
+        // PDF Report snapshot generator engine hook
+        document.getElementById('btnDownloadPDF').addEventListener('click', () => {
+            const targetedElement = document.getElementById('dashboardPrintArea');
+            updateSensorStatus("PRINTING_POLISHED_PDF");
+            
+            const isDark = document.body.classList.contains('dark-theme');
+            const snapBg = isDark ? '#121815' : '#F5F1E8';
+
+            const structureOptions = {
+                margin:       0.2,
+                filename:     'Planetary_Climate_Mitigation_Matrix.pdf',
+                image:        { type: 'jpeg', quality: 0.99 },
+                html2canvas:  { scale: 2, backgroundColor: snapBg, useCORS: true },
+                jsPDF:        { unit: 'in', format: 'letter', orientation: 'landscape' }
+            };
+            html2pdf().set(structureOptions).from(targetedElement).save().then(() => {
+                updateSensorStatus("PDF_EXPORT_SUCCESS");
+            });
+        });
+
+        // Chart.js Timeline Modeler Vector Layer Config Matrix
+        function updateFutureChart(feature, targetYear, pathway, whatIfValue = 0) {
+            const ctxChart = document.getElementById('trendChart').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+
+            const isDark = document.body.classList.contains('dark-theme');
+            const gridColor = isDark ? 'rgba(234, 227, 216, 0.08)' : 'rgba(58, 50, 44, 0.08)';
+            const labelColor = isDark ? '#EAE3D8' : '#3A322C';
+
+            let modifier = (pathway === 'aggressive_mitigation') ? 0.35 : 1.0;
+            let whatIfMod = 1 + (whatIfValue / 100);
+            modifier *= whatIfMod;
+            if (modifier < 0) modifier = 0;
+
+            let datasetValues = [100, Math.round(100 - (18*modifier)), Math.round(100 - (35*modifier)), Math.round(100 - (60*modifier))];
+            
+            if (['ocean_levels', 'wildfires', 'desertification'].includes(feature)) {
+                datasetValues = [10, Math.round(10 + (25*modifier)), Math.round(10 + (55*modifier)), Math.round(10 + (85*modifier))];
+            }
+
+            chartInstance = new Chart(ctxChart, {
+                type: 'line',
+                data: {
+                    labels: ['2026', '2040', '2070', '2100'],
+                    datasets: [{
+                        label: `${feature.toUpperCase()} Metric Impact Trend`,
+                        data: datasetValues,
+                        borderColor: isDark ? '#D4A84B' : '#2D4A3E',
+                        backgroundColor: isDark ? 'rgba(212, 168, 75, 0.05)' : 'rgba(45, 74, 62, 0.05)',
+                        borderWidth: 2.5,
+                        pointBackgroundColor: '#C97B4A',
+                        fill: true,
+                        tension: 0.2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { 
+                        legend: { 
+                            labels: { color: labelColor, font: { size: 10, weight: 'bold' } } 
+                        } 
+                    },
+                    scales: {
+                        x: { grid: { color: gridColor }, ticks: { color: labelColor, font: { size: 9 } } },
+                        y: { grid: { color: gridColor }, ticks: { color: labelColor, font: { size: 9 } } }
+                    }
+                }
+            });
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initGlobalMap();
+            switchTab('landing-tab', 'landing-view');
+        });
+    </script>
+</body>
+</html>python api/index.py
